@@ -1,7 +1,11 @@
 """
 Interactive Tic-Tac-Toe Game
 A command-line game demonstrating object-oriented design and game logic.
+Includes single-player mode with computer opponent.
 """
+
+import random
+import time
 
 
 class Board:
@@ -67,15 +71,18 @@ class Board:
 class Player:
     """Represents a player in the game."""
 
-    def __init__(self, name, symbol):
+    def __init__(self, name, symbol, is_bot=False, difficulty="medium"):
         """Initialize a player with a name and symbol (X or O)."""
         self.name = name
         self.symbol = symbol
         self.wins = 0
+        self.is_bot = is_bot
+        self.difficulty = difficulty
 
     def __str__(self):
         """String representation of the player."""
-        return f"{self.name} ({self.symbol})"
+        bot_tag = " [Bot]" if self.is_bot else ""
+        return f"{self.name} ({self.symbol}){bot_tag}"
 
 
 class TicTacToe:
@@ -86,6 +93,7 @@ class TicTacToe:
         self.board = Board()
         self.players = []
         self.current_player_index = 0
+        self.game_mode = None
 
     def setup_players(self):
         """Set up the two players."""
@@ -93,12 +101,48 @@ class TicTacToe:
         print("  WELCOME TO TIC-TAC-TOE!")
         print("=" * 40)
         print()
+        print("Select Game Mode:")
+        print("  1. Single Player (vs Computer)")
+        print("  2. Two Players")
 
-        player1_name = input("Enter Player 1 name: ").strip() or "Player 1"
+        while True:
+            mode = input("\nEnter your choice (1 or 2): ").strip()
+            if mode in ["1", "2"]:
+                self.game_mode = int(mode)
+                break
+            print("Invalid choice! Please enter 1 or 2.")
+
+        print()
+        player1_name = input("Enter your name: ").strip() or "Player 1"
         self.players.append(Player(player1_name, "X"))
 
-        player2_name = input("Enter Player 2 name: ").strip() or "Player 2"
-        self.players.append(Player(player2_name, "O"))
+        if self.game_mode == 1:
+            # Single player - add computer opponent
+            print("\nSelect Difficulty:")
+            print("  1. Easy (Random moves)")
+            print("  2. Medium (Balanced play)")
+            print("  3. Hard (Unbeatable)")
+
+            while True:
+                diff = input("\nEnter difficulty (1-3): ").strip()
+                if diff == "1":
+                    difficulty = "easy"
+                    break
+                elif diff == "2":
+                    difficulty = "medium"
+                    break
+                elif diff == "3":
+                    difficulty = "hard"
+                    break
+                print("Invalid choice! Please enter 1, 2, or 3.")
+
+            self.players.append(
+                Player("Computer", "O", is_bot=True, difficulty=difficulty)
+            )
+        else:
+            # Two players
+            player2_name = input("Enter Player 2 name: ").strip() or "Player 2"
+            self.players.append(Player(player2_name, "O"))
 
         print(f"\n{self.players[0]} will go first!")
 
@@ -110,10 +154,102 @@ class TicTacToe:
         """Switch to the other player."""
         self.current_player_index = 1 - self.current_player_index
 
+    def get_computer_move_easy(self):
+        """Get a random valid move for easy difficulty."""
+        valid_moves = []
+        for row in range(3):
+            for col in range(3):
+                if self.board.is_valid_move(row, col):
+                    valid_moves.append((row, col))
+        return random.choice(valid_moves) if valid_moves else None
+
+    def get_computer_move_minimax(self, is_hard=True):
+        """Get the best move using minimax algorithm."""
+        # For medium difficulty, occasionally make random moves
+        if not is_hard and random.random() < 0.3:
+            return self.get_computer_move_easy()
+
+        best_score = float("-inf")
+        best_move = None
+        computer_symbol = self.get_current_player().symbol
+        opponent_symbol = "X" if computer_symbol == "O" else "O"
+
+        for row in range(3):
+            for col in range(3):
+                if self.board.is_valid_move(row, col):
+                    # Try this move
+                    self.board.grid[row][col] = computer_symbol
+                    score = self.minimax(0, False, computer_symbol, opponent_symbol)
+                    self.board.grid[row][col] = " "
+
+                    if score > best_score:
+                        best_score = score
+                        best_move = (row, col)
+
+        return best_move
+
+    def minimax(self, depth, is_maximizing, computer_symbol, opponent_symbol):
+        """Minimax algorithm to find the best move."""
+        winner = self.board.check_winner()
+
+        # Terminal states
+        if winner == computer_symbol:
+            return 10 - depth
+        elif winner == opponent_symbol:
+            return depth - 10
+        elif self.board.is_full():
+            return 0
+
+        if is_maximizing:
+            max_score = float("-inf")
+            for row in range(3):
+                for col in range(3):
+                    if self.board.is_valid_move(row, col):
+                        self.board.grid[row][col] = computer_symbol
+                        score = self.minimax(
+                            depth + 1, False, computer_symbol, opponent_symbol
+                        )
+                        self.board.grid[row][col] = " "
+                        max_score = max(max_score, score)
+            return max_score
+        else:
+            min_score = float("inf")
+            for row in range(3):
+                for col in range(3):
+                    if self.board.is_valid_move(row, col):
+                        self.board.grid[row][col] = opponent_symbol
+                        score = self.minimax(
+                            depth + 1, True, computer_symbol, opponent_symbol
+                        )
+                        self.board.grid[row][col] = " "
+                        min_score = min(min_score, score)
+            return min_score
+
+    def get_computer_move(self, player):
+        """Get move from computer based on difficulty."""
+        print(f"\n{player} is thinking...")
+        time.sleep(0.8)  # Add a small delay for realism
+
+        if player.difficulty == "easy":
+            return self.get_computer_move_easy()
+        elif player.difficulty == "medium":
+            return self.get_computer_move_minimax(is_hard=False)
+        else:  # hard
+            return self.get_computer_move_minimax(is_hard=True)
+
     def get_move(self):
         """Get a valid move from the current player."""
         current_player = self.get_current_player()
 
+        # If computer player, get computer move
+        if current_player.is_bot:
+            move = self.get_computer_move(current_player)
+            if move:
+                row, col = move
+                print(f"{current_player} plays: {row + 1} {col + 1}")
+            return move
+
+        # Human player
         while True:
             try:
                 print(f"{current_player}'s turn")
